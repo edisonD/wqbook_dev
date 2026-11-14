@@ -33,7 +33,7 @@ SPACE_MUL = {"none": 0, "small": 0.6, "auto": 1.0, "medium": 1.0, "large": 1.6}
 QR_PAGES = 40
 CODE_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
-DEFAULT_LAYOUT = {"mode": "text", "columns": 1, "space": "auto", "font": "medium"}
+DEFAULT_LAYOUT = {"mode": "text", "columns": 1, "space": "auto", "font": "medium", "lines": "on"}   # lines：表格线
 
 
 def norm_layout(d: dict | None) -> dict:
@@ -47,6 +47,8 @@ def norm_layout(d: dict | None) -> dict:
         out["space"] = d["space"]
     if d.get("font") in FONT_SIZES:
         out["font"] = d["font"]
+    if d.get("lines") in ("on", "off"):
+        out["lines"] = d["lines"]
     return out
 
 
@@ -240,7 +242,8 @@ def item_body(it: Item, col_w: float, layout: dict, size_pt: float) -> str:
             flush()
             n = ln["cols"]
             cells = ", ".join(cell(c) for r in ln["rows"] for c in r)
-            parts.append(f'#table(columns: ({"1fr, " * n}), stroke: 0.5pt + luma(140), inset: (x: 4pt, y: 3pt),'
+            stroke = "none" if layout.get("lines") == "off" else "0.5pt + luma(140)"     # 版式里可以选不显示表格线
+            parts.append(f'#table(columns: ({"1fr, " * n}), stroke: {stroke}, inset: (x: 4pt, y: 3pt),'
                          f' align: ({", ".join(ln["aligns"])},), {cells})')
             continue
         marks = list(FIG_ANY_RE.finditer(ln))

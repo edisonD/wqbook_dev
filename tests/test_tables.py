@@ -46,3 +46,11 @@ def test_print_table_and_fallback(tmp_path):
     pdf, pages, _ = R.compile_pdf("测试", "", "T1", 1, [good, bad], R.norm_layout({}), Path(tmp_path))
     assert pdf[:4] == b"%PDF" and pages >= 1
     assert bad.safe and "第 2 题" in bad.warn and not good.safe
+
+
+def test_table_lines_option():
+    from app.papers import render as R
+    it = R.Item(qid="a", no=1, qtype="", stem="| a | b |\n|---|---|\n| c | d |", options=[], mode="text")
+    assert "stroke: none" in R.item_body(it, 80.0, R.norm_layout({"lines": "off"}), 10.5)
+    assert "stroke: 0.5pt" in R.item_body(it, 80.0, R.norm_layout({}), 10.5)
+    assert R.norm_layout({"lines": "x"})["lines"] == "on"

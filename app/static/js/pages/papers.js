@@ -56,6 +56,10 @@
           <div class="segmented"><button type="button" v-for="m in spaces" :key="m[0]" :class="{active: f.layout.space===m[0]}"
             @click="f.layout.space=m[0]">{{ m[1] }}</button></div>
           <span class="hint">“自动”按题型留：计算题、解答题留得多，选择题、填空题不留</span></div>
+        <div class="field" style="margin:12px 0 0"><label>表格线</label>
+          <div class="segmented"><button type="button" v-for="m in [['on', '显示'], ['off', '不显示']]" :key="m[0]"
+            :class="{active: (f.layout.lines || 'on')===m[0]}" @click="f.layout.lines=m[0]">{{ m[1] }}</button></div>
+          <span class="hint">题目里的表格（比如排成几列的口算）打印时画不画线</span></div>
       </div>`,
   };
 
