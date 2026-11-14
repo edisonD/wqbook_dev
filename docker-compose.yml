@@ -1,0 +1,36 @@
+# 错题本（wqbook）
+# 部署前请核对：
+#   1. 下面两处路径换成 Compose「查询路径」里看到的真实路径（程序目录）
+#   2. 端口 8097 如被占用，两处一起改（ports 和 WQ_PORT）
+#   3. 首次部署前，先在程序目录里建好空的 data 文件夹（压缩包里已带）
+services:
+  wqbook:
+    image: python:3.11-slim-bookworm
+    container_name: wqbook
+    working_dir: /srv
+    command: ["bash", "/srv/start.sh"]
+    environment:
+      - TZ=CST-8
+      - LANG=C.UTF-8
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+      - WQ_PORT=8097
+    ports:
+      - "8097:8097"
+    volumes:
+      # 程序目录整体只读挂载（代码、启动脚本、依赖清单）
+      - "/你的路径/wqbook:/srv:ro"
+      # 运行数据可写（依赖、数据库、图片）
+      - "/你的路径/wqbook/data:/srv/data"
+    cpus: 2
+    mem_limit: 2g
+    memswap_limit: 2g
+    restart: unless-stopped
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

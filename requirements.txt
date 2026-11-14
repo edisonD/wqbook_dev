@@ -1,0 +1,37 @@
+# 所有依赖固定版本（含间接依赖），避免自动升级引起冲突
+fastapi==0.143.0
+starlette==1.8.0
+uvicorn==0.54.0
+python-multipart==0.0.32
+pydantic==2.14.1
+pydantic-core==2.50.1
+annotated-types==0.8.0
+annotated-doc==0.0.5
+typing-extensions==4.16.0
+typing-inspection==0.4.4
+opentelemetry-api==1.45.1
+anyio==4.15.1
+idna==3.20
+h11==0.16.0
+click==8.5.0
+# 第 1 步：图片和 PDF 处理
+pillow==12.3.0
+pillow-heif==1.8.1
+pymupdf==1.28.2
+opencv-python-headless==4.12.0.88
+numpy==2.2.6
+# 第 2 步：密钥文件
+pyyaml==6.0.3
+onnxruntime==1.31.0
+flatbuffers==25.12.19
+packaging==26.3
+protobuf==7.36.2
+pyclipper==1.4.0
+shapely==2.2.0
+six==1.17.0
+tqdm==4.70.1
+# 第 6 步：练习卷排版；第 8 步：导出 Excel（openpyxl）
+typst==0.15.0
+qrcode==8.2
+openpyxl==3.1.5
+et-xmlfile==2.0.0
