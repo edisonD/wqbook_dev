@@ -172,6 +172,63 @@
   // 粘贴（Ctrl+V）、拖进来的东西里的图片文件
   WQ.imageFiles = (dt) => [...((dt && dt.files) || [])].filter((x) => x.type.startsWith("image/"));
 
+  // 题目文字里的表格（标准 Markdown 表格）：拆成文字段和表格段。规则和后台 app/core/mdtable.py 一样，改一边要改另一边。
+  WQ.mdBlocks = (function () {
+    const SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+    const MATH = /\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|\\\([\s\S]+?\\\)/y;
+    const split = (line) => {
+      const cells = []; let cur = "", i = 0, cut = false;
+      while (i < line.length) {
+        if (line.startsWith("\\|", i)) { cur += "|"; i += 2; continue; }
+        if (line[i] === "$" || line[i] === "\\") { MATH.lastIndex = i; const m = MATH.exec(line); if (m) { cur += m[0]; i = MATH.lastIndex; continue; } }
+        if (line[i] === "|") { cells.push(cur); cur = ""; cut = true; i++; continue; }
+        cur += line[i]; i++;
+      }
+      if (!cut) return null;
+      cells.push(cur);
+      const t = line.trim();
+      let out = cells;
+      if (t.startsWith("|")) out = out.slice(1);
+      if (t.endsWith("|") && !t.endsWith("\\|")) out = out.slice(0, -1);
+      return out.map((c) => c.trim());
+    };
+    const isSep = (l) => l.includes("|") && l.includes("-") && SEP.test(l);
+    const bounded = (l) => { const t = l.trim(); return t.length > 1 && t.startsWith("|") && t.endsWith("|") && split(l) !== null; };
+    const aligns = (sep) => sep.trim().replace(/^\||\|$/g, "").split("|").map((c) => {
+      c = c.trim(); return c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : "left"; });
+    const table = (rows, al, header) => {
+      const n = header ? rows[0].length : Math.max(...rows.map((r) => r.length));
+      let fixed = rows.map((r) => { if (r.length > n) r = r.slice(0, n - 1).concat([r.slice(n - 1).join(" | ")]); return r.concat(Array(n - r.length).fill("")); });
+      if (header && !fixed[0].some((c) => c)) fixed = fixed.slice(1);
+      return { rows: fixed, aligns: al.concat(Array(n).fill("left")).slice(0, n), cols: n };
+    };
+    return function (text) {
+      const lines = (text || "").split("\n"), out = [], buf = [];
+      const flush = () => { if (buf.length) { out.push(["text", buf.join("\n")]); buf.length = 0; } };
+      let i = 0;
+      while (i < lines.length) {
+        const ln = lines[i];
+        if (i + 1 < lines.length && split(ln) !== null && !isSep(ln) && isSep(lines[i + 1])) {
+          const rows = [split(ln)], al = aligns(lines[i + 1]);
+          let j = i + 2;
+          while (j < lines.length && lines[j].trim() && !isSep(lines[j]) && split(lines[j]) !== null) { rows.push(split(lines[j])); j++; }
+          const t = table(rows, al, true);
+          flush(); if (t.rows.length) out.push(["table", t]);
+          i = j; continue;
+        }
+        if (bounded(ln) && i + 1 < lines.length && bounded(lines[i + 1])) {
+          const rows = []; let j = i;
+          while (j < lines.length && bounded(lines[j])) { if (!isSep(lines[j])) rows.push(split(lines[j])); j++; }
+          flush(); out.push(["table", table(rows, [], false)]);
+          i = j; continue;
+        }
+        buf.push(ln); i++;
+      }
+      flush();
+      return out;
+    };
+  })();
+
   WQ.renderStem = function (text, figs, hl) {
     const esc = (x) => x.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     let seq = 0;              // 图和表按出现的先后依次对应框出的插图
@@ -186,19 +243,29 @@
       return f.no ? `<span class="fig-wrap${al}" style="width:${w}">${img.replace(/style="[^"]*"/, "").replace(al, "")}<b class="fig-no">图${f.no}</b></span>` : img;
     };
     const hre = WQ.hlRe(hl);
-    const plain = (x) => { let v = esc(x); if (hre) v = v.replace(hre, (m) => `<mark>${m}</mark>`); return v.replace(/\[(图|表)(\d*)\]/g, mark).replace(/\n/g, "<br>"); };
-    const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|\\\(([\s\S]+?)\\\)/g;
-    let out = "", last = 0, m;
-    text = text || "";
-    while ((m = re.exec(text))) {
-      out += plain(text.slice(last, m.index));
-      const tex = m[1] || m[2] || m[3];
-      try {
-        out += window.katex ? window.katex.renderToString(tex, { throwOnError: false, displayMode: !!m[1] }) : esc(m[0]);
-      } catch (e) { out += esc(m[0]); }
-      last = re.lastIndex;
+    // 连续空格原样保留（只是不吞掉，不当作对齐用）
+    const plain = (x) => { let v = esc(x); if (hre) v = v.replace(hre, (m) => `<mark>${m}</mark>`);
+      return v.replace(/ {2,}/g, (m) => " " + "&nbsp;".repeat(m.length - 1)).replace(/\[(图|表)(\d*)\]/g, mark).replace(/\n/g, "<br>"); };
+    const inline = (t) => {
+      const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|\\\(([\s\S]+?)\\\)/g;
+      let o = "", last = 0, m;
+      while ((m = re.exec(t))) {
+        o += plain(t.slice(last, m.index));
+        const tex = m[1] || m[2] || m[3];
+        try {
+          o += window.katex ? window.katex.renderToString(tex, { throwOnError: false, displayMode: !!m[1] }) : esc(m[0]);
+        } catch (e) { o += esc(m[0]); }
+        last = re.lastIndex;
+      }
+      return o + plain(t.slice(last));
+    };
+    let out = "";
+    for (const [kind, v] of WQ.mdBlocks(text || "")) {
+      if (kind === "text") { out += (out && !out.endsWith("</table>") ? "<br>" : "") + inline(v); continue; }
+      // 表格：格子里照常有公式、填空；格子里的 <br> 是换行
+      out += '<table class="md-table">' + v.rows.map((r) => "<tr>" + r.map((c, k) =>
+        `<td style="text-align:${v.aligns[k]}">${inline(c).replace(/&lt;br\s*\/?&gt;/g, "<br>")}</td>`).join("") + "</tr>").join("") + "</table>";
     }
-    out += plain(text.slice(last));
     return figs ? out.replace(/(<br>)?(<img class="fig-img"[^>]*>|<span class="fig-wrap"[^>]*>.*?<\/span>)(<br>)?/g, "$2") : out;
   };
 

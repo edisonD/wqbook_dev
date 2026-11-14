@@ -34,10 +34,17 @@ USER = """图片是从孩子的作业或试卷上截下来的一道题（有时�
 4. 选择题的选项单独放进 options，每个选项一项，保留字母，例如 "A. 21"；不是选择题 options 为空列表。
    选项本身是图（看图选择，A、B、C 各是一个小图）时，图标记写在选项里，例如 ["A. [图2]", "B. [图3]", "C. [图4]"]；
    选项是“文字加图”时也写在一起，例如 "A. 从上面看 [图2]"。
-5. 题中的插图、表格不要描述内容，用 [图1]、[图2]……（表格用 [表1]……）标出，并把 has_figure 设为 true。
+5. 题中的插图不要描述内容，用 [图1]、[图2]……标出，并把 has_figure 设为 true。
    编号按整道题从上到下、从左到右的顺序：先是题干里的图，再接着是选项里的图。
    题干里的标记单独占一行，放在它在原题版面中的位置：一般在引用它的那段文字（如“如图”所在的整段）之后、选项或小题之前；
    图在文字右侧时，放在那段文字之后。绝不能插在一句话中间。{figure_hint}
+   表格，以及排成几列的小题（口算、单位换算等）：用 Markdown 表格抄出来（第一行、分隔行、其余各行），
+   作答格式照常写在格子里；不要用空格对齐，不要用 LaTeX 表格。例如：
+   | 3吨=____千克 | 6000千克=____吨 |
+   |---|---|
+   | 1千克=____克 | 8千米=____米 |
+   要上下对齐的算式（递等式、解方程的几步）用 $$\\begin{{aligned}} … \\end{{aligned}}$$，例如
+   $$\\begin{{aligned}} 3x+5 &= 20 \\\\ x &= 5 \\end{{aligned}}$$
 6. 看不清的字写 [?]，不要猜。整道题都看不清时 stem 为空字符串，unclear 设为 true。
 7. 学科只能从这些里选：{subjects}。{subject_hint}
 8. 题型只能从这些里选：{qtypes}。
@@ -247,7 +254,8 @@ def parse_reply(text: str, subject_hint: str = "") -> dict | None:
         qtype = next((q for q in QTYPES if q[:2] in qtype), "其他" if qtype else "")
     counters = {"n": 0}
     stem = d.get("stem")
-    stem = place_figures(stem.strip(), counters) if isinstance(stem, str) else ""
+    from ..core.mdtable import tidy           # 模型常见的异常写法（代码块标记、HTML 表格、全角竖线……）整理成标准写法
+    stem = place_figures(tidy(stem).strip(), counters) if isinstance(stem, str) else ""
     opts = d.get("options")
     if isinstance(opts, str):
         opts = [o for o in re.split(r"\s*\n\s*", opts) if o]

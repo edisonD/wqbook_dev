@@ -75,6 +75,11 @@
         return a && this.page.boxes.filter((x) => x.grp === a.grp && x.role === "question").length > 1;
       },
       splitting() { return this.page && this.page.split_status === "pending"; },
+      // 这一页还没切过题（上传时选了“先不切题”，或者切题失败）：可以切题，也可以自己框
+      unsplit() {
+        const p = this.page;
+        return !!p && !this.b.deleted && !this.processing && !p.boxes.length && ["none", "failed"].includes(p.split_status);
+      },
       // 这一批还在处理（存图、切题）：切好的页可以先选，全部切完才能“完成并识别”
       processing() {
         const b = this.b;
@@ -85,11 +90,13 @@
     watch: {
       idx() { this.reset(); },
       showAlt(v) { if (v && this.mode === "adjust") this.mode = "pick"; },
+      bid() { this.idx = 0; this.b = null; this.load(); },      // 直接换到另一批的选题页：重新载入
     },
     mounted() {
       const q = new URLSearchParams(location.hash.split("?")[1] || "");
       this.idx = Number(q.get("p") || 0);
-      this.load();
+      // 从上传记录点“自己框选”进来：直接进入画框
+      this.load().then(() => { if (q.get("draw") && this.page && !this.page.boxes.length) this.startDraw(); });
       window.addEventListener("keydown", this.onKey);
     },
     unmounted() { clearTimeout(this.timer); window.removeEventListener("keydown", this.onKey); },
@@ -330,6 +337,16 @@
         this.marked = this.marked.filter((i) => i !== a.id);
         this.call(() => WQ.post(`/api/boxes/${a.id}/delete`));
       },
+      startDraw() { this.view = "work"; this.setMode("adjust"); this.drawing = true; this.hideBoxes = false; },
+      // 整页当一题：一页一道大题时，点一下整页框成一个题框
+      wholePage() { this.call(() => WQ.post(`/api/pages/${this.page.id}/boxes`, { x: 0.01, y: 0.01, w: 0.98, h: 0.98 })); },
+      async splitThis() {
+        try {
+          await WQ.post(`/api/batches/${this.bid}/split`, { page_ids: [this.page.id] });
+          this.reset();
+          await this.load();
+        } catch (e) { WQ.toast(e.message, "error"); }
+      },
       async resplit() {
         const ok = await WQ.confirm({ title: "重新切这一页", action: "重新切题",
           message: "会按自动切题的结果重来，这一页手动调整过的框会被覆盖。每次消耗一次切题额度。" +
@@ -380,7 +397,7 @@
               <button class="btn btn-sm" @click="clearPage" :disabled="busy || !page.boxes.length">清空本页</button>
               <button class="btn btn-sm btn-ghost" @click="resplit" :disabled="busy">恢复自动结果</button></div>
           </div>
-          <p class="small faint hint-line" v-if="hideBoxes">框藏起来了，只看照片。点右上角“显示框”恢复。</p>
+          <p class="small faint hint-line" v-if="hideBoxes">框藏起来了，只看照片。点上面的“显示框”恢复。</p>
           <p class="small faint hint-line" v-else-if="mode==='adjust' && assigning">点一下这张插图要归到的那道题的题目框。</p>
           <p class="small faint hint-line" v-else-if="mode==='adjust'">点框设为当前框（再点可同时选几个用来合并），拖动移动，拖四个角改大小。
             几个框叠在一起时，在当前框上再点一下，换成下面那个框。
@@ -388,14 +405,21 @@
           <p class="small faint hint-line" v-else-if="showAlt">正在看{{ viewLabel[1] }}（只看），框按换算后的位置显示。</p>
 
           <div class="canvas-box">
-          <div class="canvas-float">
-            <button class="float-btn icon" v-if="!b.deleted" @click="rotate(270)" :disabled="busy || splitting" title="向左转" aria-label="向左转"><Icon name="rotl" small/></button>
-            <button class="float-btn icon" v-if="!b.deleted" @click="rotate(90)" :disabled="busy || splitting" title="向右转" aria-label="向右转"><Icon name="rotr" small/></button>
-            <button class="float-btn" v-if="page.fixed_hash" :class="{on: view==='alt'}" @click="view = view==='alt' ? 'work' : 'alt'"
+          <!-- 图片上方的一行：左边是没切过题的页能做的事，右边是看图用的按钮（不再盖在图上，免得挡住画框） -->
+          <div class="canvas-bar">
+            <template v-if="unsplit">
+              <button class="btn btn-sm" v-if="b.split && b.split.ready" :disabled="busy" @click="splitThis">切这一页</button>
+              <button class="btn btn-sm" :class="{'btn-active': mode==='adjust' && drawing}" :disabled="busy" @click="startDraw">自己框选</button>
+              <button class="btn btn-sm" :disabled="busy" @click="wholePage" title="一页一道大题：整页框成一个题框">整页当一题</button>
+            </template>
+            <span class="grow"></span>
+            <button class="bar-btn" v-if="!b.deleted" @click="rotate(270)" :disabled="busy || splitting" title="向左转" aria-label="向左转"><Icon name="rotl" small/></button>
+            <button class="bar-btn" v-if="!b.deleted" @click="rotate(90)" :disabled="busy || splitting" title="向右转" aria-label="向右转"><Icon name="rotr" small/></button>
+            <button class="bar-btn" v-if="page.fixed_hash" :class="{on: view==='alt'}" @click="view = view==='alt' ? 'work' : 'alt'"
                     :title="'查看' + viewLabel[1]">{{ view==='alt' ? '看' + viewLabel[0] : '看' + viewLabel[1] }}</button>
-            <button class="float-btn" :class="{on: hideBoxes}" @click="hideBoxes=!hideBoxes; drawing=false"
+            <button class="bar-btn" :class="{on: hideBoxes}" @click="hideBoxes=!hideBoxes; drawing=false"
                     :title="hideBoxes ? '重新显示框' : '先把框藏起来，看清原来的作答痕迹'">{{ hideBoxes ? '显示框' : '隐藏框' }}</button>
-            <button class="float-btn" :class="{on: zoom}" @click="zoom=!zoom">{{ zoom ? '缩小' : '放大' }}</button>
+            <button class="bar-btn" :class="{on: zoom}" @click="zoom=!zoom">{{ zoom ? '缩小' : '放大' }}</button>
           </div>
           <div class="canvas-wrap" :class="{zoomed: zoom}">
             <div class="canvas" ref="canvas" :class="{drawing: mode==='adjust' && drawing}"
@@ -421,7 +445,8 @@
               <template v-if="!hideBoxes">
               <div class="canvas-msg" v-if="splitting || (processing && page.split_status === 'none')">切题中…</div>
               <div class="canvas-msg" v-else-if="page.split_status==='failed'">切题失败：{{ page.split_error }}</div>
-              <div class="canvas-msg" v-else-if="!page.boxes.length && !showAlt && !b.deleted">没有切出题目。可以点“调整”→“新建框”手动框选</div>
+              <div class="canvas-msg" v-else-if="unsplit && !drawing">这一页还没切题：点上面的“自己框选”在图上拖出题框，或者“切这一页”</div>
+              <div class="canvas-msg" v-else-if="!page.boxes.length && !showAlt && !b.deleted && !drawing">没有切出题目。可以点“调整”→“新建框”手动框选</div>
               </template>
             </div>
           </div>

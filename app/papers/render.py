@@ -62,6 +62,8 @@ class Item:
     crop_size: tuple = (0, 0)
     crop_w: float = 0.0               # 整题截图估算的打印宽度（毫米）
     figures: list = field(default_factory=list)   # [(路径, (宽, 高), 估算宽度毫米[, 人调的倍数])]
+    safe: bool = False                # 这道题排版出错：只按原文排（公式、表格都不排版），不拖累整张卷子
+    warn: str = ""                    # 出错时给人看的说明
 
 
 # ---------- 文字转 Typst ----------
@@ -156,9 +158,10 @@ def scaled(fig: tuple, w: float, limit: float) -> float:
 
 
 def options_block(opts: list, col_w: float, size_pt: float, figures: list | None = None, order=None,
-                  layout: dict | None = None) -> str:
+                  layout: dict | None = None, safe: bool = False) -> str:
     """选项排版：都很短就一行四个，较短一行两个，否则一行一个。
     选项里有图（看图选择）：排成"字母 + 小图"，一行 2～4 个。order：依次给出每个图标记对应第几张插图（None 没有图）。"""
+    inline_ = (lambda x: "#" + _str(x)) if safe else inline      # 出错的题：只按原文排
     figures = figures or []
     order = iter(order or [])
     has_fig = any(FIG_ANY_RE.search(o) for o in opts)
@@ -166,7 +169,7 @@ def options_block(opts: list, col_w: float, size_pt: float, figures: list | None
         char_mm = size_pt * 0.3528        # 一个汉字大约多宽
         longest = max(len(re.sub(MATH_RE, "xx", o)) for o in opts) * char_mm * 0.9 + 6
         per = 4 if longest * 4 <= col_w and len(opts) >= 3 else (2 if longest * 2 <= col_w else 1)
-        cells = ", ".join("[" + inline(o) + "]" for o in opts)
+        cells = ", ".join("[" + inline_(o) + "]" for o in opts)
         return f"#grid(columns: {per}, column-gutter: 4mm, row-gutter: 2.2mm, {cells})"
     n = len(opts)
     per = 4 if n >= 4 and col_w / 4 >= 32 else (3 if n == 3 and col_w / 3 >= 30 else min(n, 2))
@@ -177,7 +180,7 @@ def options_block(opts: list, col_w: float, size_pt: float, figures: list | None
         for m in FIG_ANY_RE.finditer(o):
             txt = o[last:m.start()].strip()
             if txt:
-                pieces.append(inline(txt))
+                pieces.append(inline_(txt))
             idx = next(order, None)
             if idx is not None and idx < len(figures):
                 path, size, est = figures[idx][:3]
@@ -187,7 +190,7 @@ def options_block(opts: list, col_w: float, size_pt: float, figures: list | None
             last = m.end()
         rest = o[last:].strip()
         if rest:
-            pieces.append(inline(rest))
+            pieces.append(inline_(rest))
         cells.append("[" + " ".join(pieces) + "]")
     return f"#grid(columns: {per}, column-gutter: 5mm, row-gutter: 3mm, align: horizon, {', '.join(cells)})"
 
@@ -196,19 +199,50 @@ def item_body(it: Item, col_w: float, layout: dict, size_pt: float) -> str:
     if it.mode == "image":
         w = fit(it.crop_w, it.crop_size, col_w, 1.0, 120.0, min(40.0, col_w))
         return f'#image({_str(it.crop.name)}, width: {mm(w)})'
+    from ..core.mdtable import blocks
     from ..recog.prompt import marker_numbers, resolve_markers
     parts = []
-    lines = [ln for ln in it.stem.split("\n")]
     buf = []
     # [图n]、[表n] 对应框出的第 n 张插图（插图按阅读顺序编号）；没编号、重复或超出的依次取还没用的
     order = iter(resolve_markers(marker_numbers([it.stem] + list(it.options or [])), len(it.figures)))
+    text_of = (lambda x: "#" + _str(x)) if it.safe else inline      # 出错的题：只按原文排
 
     def flush():
         if buf:
-            parts.append(" \\\n".join(inline(x) for x in buf))
+            parts.append(" \\\n".join(text_of(x) for x in buf))
             buf.clear()
 
+    def cell(c: str) -> str:
+        """表格里的一格：照常有公式、填空；<br> 换行；图标记放一张小图。"""
+        out = []
+        for seg in re.split(r"<br\s*/?>", c, flags=re.I):
+            pieces, last = [], 0
+            for m in FIG_ANY_RE.finditer(seg):
+                if seg[last:m.start()].strip():
+                    pieces.append(text_of(seg[last:m.start()]))
+                idx = next(order, None)
+                if idx is not None and idx < len(it.figures):
+                    pieces.append(f'#box(image({_str(it.figures[idx][0].name)}, width: 15mm))')
+                last = m.end()
+            if seg[last:].strip():
+                pieces.append(text_of(seg[last:]))
+            out.append("".join(pieces))
+        return "[" + " \\ ".join(out) + "]"
+
+    lines = []
+    for kind, v in ([("text", it.stem)] if it.safe else blocks(it.stem)):
+        if kind == "table":
+            lines.append(v)
+        else:
+            lines += v.split("\n")
     for ln in lines:
+        if isinstance(ln, dict):          # 表格：细线，各列一样宽，表头和其他行一样
+            flush()
+            n = ln["cols"]
+            cells = ", ".join(cell(c) for r in ln["rows"] for c in r)
+            parts.append(f'#table(columns: ({"1fr, " * n}), stroke: 0.5pt + luma(140), inset: (x: 4pt, y: 3pt),'
+                         f' align: ({", ".join(ln["aligns"])},), {cells})')
+            continue
         marks = list(FIG_ANY_RE.finditer(ln))
         if marks:
             rest = FIG_ANY_RE.sub("", ln)
@@ -228,7 +262,7 @@ def item_body(it: Item, col_w: float, layout: dict, size_pt: float) -> str:
             buf.append(ln)
     flush()
     if it.options:
-        parts.append(options_block(it.options, col_w, size_pt, it.figures, order, layout))
+        parts.append(options_block(it.options, col_w, size_pt, it.figures, order, layout, it.safe))
     return "\n\n".join(parts) if parts else "#" + _str("（没有文字）")
 
 
@@ -301,11 +335,29 @@ def compile_pdf(title: str, subtitle: str, code: str, version: int, items: list[
     (workdir / "qr").mkdir(exist_ok=True)
     for n in range(1, QR_PAGES + 1):
         (workdir / "qr" / f"{n}.png").write_bytes(qr_png(f"WQ1:{code}:{version}:{n}"))
-    src = build_source(title, subtitle, code, version, items, layout)
-    (workdir / "main.typ").write_text(src, encoding="utf-8")
-    comp = typst.Compiler(str(workdir / "main.typ"), root=str(workdir), font_paths=[str(FONTS)],
-                          ignore_system_fonts=True, package_path=str(PACKAGES))
-    pdf = comp.compile()
+    def compiler(name: str, its: list) -> "typst.Compiler":
+        (workdir / name).write_text(build_source(title, subtitle, code, version, its, layout), encoding="utf-8")
+        return typst.Compiler(str(workdir / name), root=str(workdir), font_paths=[str(FONTS)],
+                              ignore_system_fonts=True, package_path=str(PACKAGES))
+
+    comp = compiler("main.typ", items)
+    try:
+        pdf = comp.compile()
+    except Exception:
+        # 整张卷子排不出来：一道道试，找出出错的题，只按原文排（公式、表格不排版），其他题照常
+        bad = 0
+        for it in items:
+            if it.mode != "text":
+                continue
+            try:
+                compiler("one.typ", [it]).compile()
+            except Exception:
+                it.safe, bad = True, bad + 1
+                it.warn = f"第 {it.no} 题的公式或表格格式有误，已按原文排"
+        if not bad:
+            raise
+        comp = compiler("main.typ", items)
+        pdf = comp.compile()
     raw = comp.query("<wqpos>", field="value")
     marks = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
     pos: dict = {}

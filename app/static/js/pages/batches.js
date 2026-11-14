@@ -309,6 +309,7 @@
                      (b.task && ["queued", "running"].includes(b.task.status)));
       },
       splitting() { return this.b && this.b.pages.some((p) => p.split_status === "pending"); },
+      unsplitIdx() { return this.b ? this.b.pages.findIndex((p) => ["none", "failed"].includes(p.split_status)) : -1; },
       splitDone() { return this.b ? this.b.pages.filter((p) => p.split_status === "done").length : 0; },
       // 大图里当前显示的是工作用图还是另一张（只看）
       viewHash() {
@@ -593,6 +594,8 @@
               <div class="act-group">
                 <a class="btn" :class="b.counts.selected ? '' : 'btn-primary'" :href="selectUrl(0)" v-if="b.counts.questions || b.pages.some(p => p.split_status==='done')">
                   <Icon name="check" small/>选题（已选 {{ b.counts.selected }}/{{ b.counts.questions }} 题）</a>
+                <a class="btn" v-if="unsplitIdx >= 0 && !splitting" :class="b.counts.questions ? '' : 'btn-primary'"
+                   :href="selectUrl(unsplitIdx) + '&draw=1'" title="不用切题模型，自己在图上框题（题少的页更快）">自己框选</a>
                 <button class="btn" v-if="b.counts.selected >= 2 || b.joins.length" @click="showMerge=true"
                         title="题目跨了两张照片：把几段拼成一道题">合并跨页题<span class="cnt" v-if="b.joins.length">{{ b.joins.length }}</span></button>
                 <button class="btn" :class="b.questions.length ? '' : 'btn-primary'" v-if="b.counts.selected" @click="syncRecognize"

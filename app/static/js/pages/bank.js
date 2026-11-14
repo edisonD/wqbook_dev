@@ -172,7 +172,7 @@
           </div>
           <div class="q-group q-edit">
             <div class="q-group-head">内容</div>
-            <div class="field"><label>题干 <span class="faint small">公式写在 $...$ 里，填空写 ____，插图写 [图1]</span></label>
+            <div class="field"><label>题干 <span class="faint small">公式写在 $...$ 里，填空写 ____，插图写 [图1]；表格用 Markdown 表格（| a | b | 下一行 |---|---|）</span></label>
               <textarea class="input" rows="6" v-model="f.stem" ref="stem" @focus="lastBox='stem'"></textarea></div>
             <div class="field"><label>选项 <span class="faint small">一行一个，没有就空着；选项是图的写成 A. [图2]</span></label>
               <textarea class="input" rows="3" v-model="f.options" ref="options" @focus="lastBox='options'"></textarea></div>
@@ -258,7 +258,7 @@
       },
     },
     watch: {
-      childId() { this.reload(); },
+      childId() { this.reload(); if (this.mode === "kp") this.loadTree(); },   // 换了孩子：知识点下的题数也要跟着换
       "store.tick"() { this.refresh(); },
       mode(m) { try { localStorage.setItem("wq.bank.mode", m); } catch (e) { /* 忽略 */ } if (m === "kp") this.loadTree(); else this.setKp(null); },
     },

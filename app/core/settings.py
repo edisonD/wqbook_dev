@@ -56,7 +56,8 @@ _reg(Setting("split.aliyun", "用阿里云切题", "split", "bool", False,
 _reg(Setting("split.aliyun_monthly", "阿里云每月最多调用", "split", "int", 200,
              help="阿里云每月送 200 次，建议不要调高。0 表示不限", min=0, max=100000, unit="次"))
 _reg(Setting("split.auto", "上传后自动切题", "split", "bool", True,
-             help="处理完上传的作业后自动切题"))
+             help="关掉就是“先不切题”：上传后可以点“切题”用切题模型，也可以点“自己框选”直接画框。"
+                  "一页二三十道小题（口算等）切题更快，切完再调；题少的页自己框更快"))
 _reg(Setting("recog.provider", "识别用的模型", "recog", "choice", "deepseek",
              help="把题目截图发给它，认出题目文字、题型和学科",
              choices=[("deepseek", "DeepSeek"), ("zhipu", "智谱 GLM"), ("qwen", "通义千问（百炼）"),

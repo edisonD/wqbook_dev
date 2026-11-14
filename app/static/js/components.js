@@ -875,7 +875,7 @@
               <div class="small faint" v-if="pv && !pv.figs_own && !q.detached && (figs.length || figCheck.missing || claimSlot)">
                 在这里加图、删图后，这道题的插图就以这里为准，原照片上的插图框不再用。</div>
             </div>
-            <div class="field"><label>题干 <span class="faint small">公式写在 $...$ 里，填空写 ____，插图写 [图1]</span></label>
+            <div class="field"><label>题干 <span class="faint small">公式写在 $...$ 里，填空写 ____，插图写 [图1]；表格用 Markdown 表格（| a | b | 下一行 |---|---|）</span></label>
               <textarea class="input" rows="6" v-model="e.stem" ref="stem" @focus="lastBox='stem'"></textarea>
             </div>
             <div class="field" v-if="e.options || e.qtype==='选择题'"><label>选项 <span class="faint small">一行一个；选项是图的写成 A. [图2]</span></label>

@@ -276,6 +276,7 @@
         </div>
         <div class="warn-box" style="margin-top:10px" v-if="p.dirty && p.version && !rendering">改过题目、插图或版面，现在的 PDF 还是旧的。点上面的“重新生成”更新。</div>
         <div class="danger-box" style="margin-top:10px" v-if="p.status==='failed'">生成失败：{{ p.error }}</div>
+        <div class="warn-box" style="margin-top:10px" v-else-if="p.error">{{ p.error }}。可以改好这道题的文字后重新生成。</div>
         <div class="warn-box" style="margin-top:10px" v-if="p.deleted_questions">卷子里有 {{ p.deleted_questions }} 道题已经删除，重新生成时会跳过。</div>
 
         <div class="segmented" style="margin:12px 0;width:fit-content">

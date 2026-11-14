@@ -395,7 +395,8 @@ textarea.input { height: auto; min-height: 88px; padding: 10px 12px; resize: ver
 .btn-active { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
 .hint-line { margin: 0 0 8px; }
 .canvas-wrap { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); overflow: auto;
-  max-height: calc(100vh - 230px); -webkit-overflow-scrolling: touch; }
+  max-height: calc(100vh - 230px); -webkit-overflow-scrolling: touch;
+  position: relative; z-index: 0; isolation: isolate; }   /* 自成一层：框的叠放次序只在图里比，不会盖过弹窗 */
 @media (max-width: 899px) { .canvas-wrap { max-height: calc(100vh - 290px); } }
 .canvas { position: relative; width: 100%; user-select: none; -webkit-user-select: none; touch-action: pan-x pan-y; }
 .canvas-wrap.zoomed .canvas { width: 200%; }
@@ -444,11 +445,6 @@ textarea.input { height: auto; min-height: 88px; padding: 10px 12px; resize: ver
 .select-page { user-select: none; -webkit-user-select: none; }
 .segmented button { white-space: nowrap; }
 .canvas-box { position: relative; }
-.canvas-float { position: absolute; top: 8px; right: 8px; z-index: 6; display: flex; gap: 6px; }
-.float-btn { height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid rgba(255,255,255,.25);
-  background: rgba(20, 25, 35, .72); color: #fff; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap;
-  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
-.float-btn.on { background: var(--primary); border-color: var(--primary); }
 /* 电脑上：整页放进窗口高度；放大时铺满宽度 */
 @media (min-width: 900px) {
   .canvas { width: min(100%, calc((100vh - 250px) * var(--ar, .75))); margin: 0 auto; }
@@ -672,8 +668,6 @@ label.btn.disabled { opacity: .5; pointer-events: none; }
 .row-picked { background: var(--primary-soft); }
 .row-picked .row-check { background: var(--primary); border-color: var(--primary); }
 .more-btn { display: block; margin: 10px auto 0; }
-.float-btn.icon { padding: 0; width: 32px; display: inline-flex; align-items: center; justify-content: center; }
-.float-btn:disabled { opacity: .5; }
 /* 看图选择：选项里的小图跟在字母后面 */
 .q-paper-opts.has-fig { gap: 10px 22px; align-items: center; }
 .q-paper-opts.has-fig .fig-img { display: inline-block; width: 76px; max-width: 230px; margin: 0 0 0 4px; vertical-align: middle; }
@@ -888,3 +882,17 @@ a.sheet-item { display: flex; align-items: center; gap: 6px; text-decoration: no
 .kp-row.mv { outline: 2px dashed var(--primary); outline-offset: -2px; }
 .kp-row .badge { font-size: 10px; }
 .kp-results .kp-edit-btn { flex: none; width: auto; padding: 0 12px; border-left: 1px solid var(--line); color: var(--primary); font-size: 13px; }
+
+/* 选题页：图片上方的一行（不盖在图上） */
+.canvas-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.canvas-bar .grow { flex: 1; }
+.bar-btn { height: 28px; padding: 0 10px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--card);
+  color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; }
+.bar-btn.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.bar-btn:disabled { opacity: .5; cursor: default; }
+.canvas-msg { pointer-events: none; }
+
+/* 题目里的表格（Markdown 表格）：细线，表头和其他行一样 */
+.md-table { border-collapse: collapse; margin: 6px 0; max-width: 100%; }
+.md-table td { border: 1px solid var(--line-2, #ccc); padding: 3px 8px; vertical-align: top; }
+.q-paper .md-table td { border-color: #bbb; }

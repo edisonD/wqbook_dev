@@ -420,8 +420,10 @@ def render(conn, app_conn, files: FileStore, pid: str) -> dict:
         h = files.put(conn, pdf, "pdf")
         conn.execute("INSERT INTO paper_versions(paper_id, version, pdf_hash, pages, positions, layout, created_at)"
                      " VALUES (?,?,?,?,?,?,?)", (pid, version, h, pages, json.dumps(positions), json.dumps(layout), now))
-        conn.execute("UPDATE papers SET version=?, status='ready', error='', updated_at=? WHERE id=?",
-                     (version, now, pid))
+        # 有题排版出错、按原文排了的：卷子照常生成，提示一下是哪几题
+        warn = "；".join(it.warn for it in items if it.warn)
+        conn.execute("UPDATE papers SET version=?, status='ready', error=?, updated_at=? WHERE id=?",
+                     (version, warn, now, pid))
         conn.execute("UPDATE papers SET extra=json_set(extra, '$.rendered_at', ?, '$.dirty', 0) WHERE id=?",
                      (now, pid))
     return {"version": version, "pages": pages, "questions": len(items)}
